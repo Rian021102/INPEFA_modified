@@ -1,7 +1,9 @@
 lasio
 numpy
-panda
+pandas
 matplotlib
 scipy
 cvxopt
 spectrum
+dtaidistance
+streamlit
