@@ -232,3 +232,64 @@ matrix plot like the original, the four Li et al. Table 2 characteristics, and a
   `test.py`, `checkfile.py`, `trialerror.py`, committed `__pycache__/`; PyWavelets dropped from
   requirements; `.gitignore` adds `__pycache__/` and `backup/`. Kept `app.py` + root
   `PyNPEFAmain.py` (the deployed Streamlit app). README gained a section on `src/`.
+
+## 11. Session 2026-12-07 (cont.): trend DTW experiment (copy in `src_trend_dtw/`)
+
+- Outputs scrapped; `src/` copied to `src_trend_dtw/` (outputs to `csv_out/trend_dtw/`,
+  `image_output/trend_dtw/`); `src/` left untouched.
+- Literature added: Wheeler 2015 MSc thesis (Colorado School of Mines) and Baville 2022 PhD
+  thesis (Univ. Lorraine; the 2022 MPG article itself is behind a HAL bot check).
+  Taken from them: marker-level DTW with match cost + constant gap cost (Baville sec. 2.2,
+  3.2.2; Smith & Waterman 1980), "transgressive cannot be correlated with regressive" and
+  "minimize lateral thickness variation" (Edwards 2017 via Baville sec. 1.3), consistency of
+  pairwise correlations across wells (Wheeler ch. 3).
+- `trend_dtw.py`: markers = long/medium-term inflection points; only same-kind markers within
+  300 ft MD may match; cost = thickness difference above/below (factor 4 = 1); gap 0.25; each
+  pair vs 1,000 noise-well pairs on the same depth range; triple consistency vs all-noise field.
+- **Result:** nothing significant. Long-term best sta-8 vs sta-14 (p 0.038, q 1.0); medium-term
+  best sta-14 vs sta-16 (p 0.021, q 0.69). Triple consistency 39% (noise 52%) long-term, 36%
+  (noise 35%) medium-term: no better than chance. Top pairs differ from curve DTW (sta-12 /
+  sta-17rd3 / sta-38). Only consistent signal across methods: snt-1 1 is unlike almost every
+  other well (positive z in nearly every pair, both methods).
+
+## 12. Session 2026-12-07 (cont.): multi-well correlation panel (in `src_trend_dtw/`)
+
+- `multiwell.py` + `plots.plot_correlation_panel`: wells in one row, neighbours tied by the
+  long-term trend DTW, ties chained into correlation lines, groups = runs of linked neighbours
+  (p < 0.10). LAS headers have no coordinates, so the order is a similarity order (exact shortest
+  path through the z-scores) unless `WELL_ORDER` is set. Output:
+  `image_output/trend_dtw/correlation_panel_long_term.png`, `panel_neighbour_links.csv`,
+  `panel_correlation_lines.csv`.
+- **Result (similarity order):** sta-28 - sta-2 - sta-17rd3 - sta-15 - sta-38 - sta-12 - sta-16 -
+  sta-1st - snt-5 - sta-14 - sta-8 - sta-10 - snt-1 1. Only sta-14 / sta-8 (p 0.038) and
+  sta-8 / sta-10 (p 0.098) are linked -- about what 12 neighbour tests give by chance (~1.2 at
+  p < 0.10). Longest correlation line: 5 wells; 12 lines through >= 3 wells. No field-wide
+  continuous framework; the panel cannot separate "one connected body" from "separate tanks".
+- **Revised (user):** keep the similarity order, but link ANY pair with trend-DTW p < 0.10 (a
+  well may link to several, or none); groups = connected components. Panels and arc diagrams
+  for long- and medium-term (`correlation_panel_<scale>.png`, `link_network_<scale>.png`,
+  `panel_links_<scale>.csv`, `panel_correlation_lines_<scale>.csv`).
+  Long-term: 2 links of 78 (~8 by chance): group sta-14 / sta-8 / sta-10, all else unlinked.
+  Medium-term: 11 links (~8 by chance), chaining 11 wells into one group (only sta-12, snt-1 1
+  unlinked) -- at chance level, so the single group is not evidence of one body.
+- Two-well panels per linked pair: `image_output/trend_dtw/pairs/<scale>/<a>_vs_<b>.png`
+  (tie offsets labelled). Medium-term ties jump between offsets of about -240 and +200 ft along a
+  single pair (e.g. sta-14 vs sta-16, IQR 345 ft): the +/-300 ft band leaves a same-kind marker
+  within reach almost everywhere (~30 markers per well), so ties fit noise. Most coherent
+  offsets: snt-5 vs sta-8 (IQR 83 ft, 75% within 100 ft), sta-15 vs sta-28 (IQR 85), sta-2 vs
+  sta-17rd3 (IQR 83). Possible fix: penalize changes in offset between successive ties
+  (Wheeler: limit stretch/squeeze; Edwards: minimize dip variation) and/or narrow the band.
+- **Offset penalty + narrower band (in the copy):** `align()` now penalizes the change of depth
+  offset between successive ties (OFFSET_COST 0.0025 per ft: 100 ft = one skipped marker) and
+  the trend DTW band is 150 ft (curve DTW keeps 300 ft). Offsets now steady (max step between
+  ties mostly < 100 ft; before up to ~400 ft).
+  Long-term: 5 links of 78 (~8 by chance): sta-8 - sta-14 (p 0.006, q 0.47, z -3.74),
+  sta-12 - sta-16, sta-2 - sta-28, sta-12 - sta-38, snt-5 - sta-14; groups {sta-16, sta-12,
+  sta-38}, {sta-8, sta-14, snt-5}, {sta-28, sta-2}. Medium-term: 11 links (~8 by chance), one
+  10-well group; best sta-2 - sta-17rd3 (p 0.013). Triple consistency = noise (46 vs 44%,
+  39 vs 39%). Linked at both scales: sta-8 - sta-14 (median offset +34 / +68 ft, consistent)
+  and sta-2 - sta-28 (+134 / -40 ft, inconsistent).
+
+---
+
+Continued in `logs/2026-12-07_inpefa_session.md` (full record of the 2026-12-07 session).

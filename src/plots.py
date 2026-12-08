@@ -1,4 +1,5 @@
-"""Figures: all wells side by side, and the well-by-well DTW matrix."""
+"""Figures: all wells side by side (GR, GR motifs, INPEFA), and the well-by-well
+DTW matrix."""
 
 import matplotlib
 matplotlib.use("Agg")
@@ -7,9 +8,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from inpefa import NEG_INFL, NEG_TREND, POS_INFL, POS_TREND, meaning
+from motifs import BELL, CYLINDRICAL, FUNNEL, MOTIF_SCALES, SERRATED, SYMMETRICAL
 
 COLORS = {POS_TREND: "#cfe8cf", NEG_TREND: "#f6dcc0",   # trend shading
           NEG_INFL: "tab:blue", POS_INFL: "tab:red"}   # inflection-point lines
+MOTIF_COLORS = {CYLINDRICAL: "#e0b100", FUNNEL: "#e8743b", BELL: "#8e6bbf",
+                SYMMETRICAL: "#2a9d8f", SERRATED: "#9a9a9a"}   # "none" left blank
 
 
 def _runs(values):
@@ -22,24 +26,26 @@ def _runs(values):
 
 def plot_wells(tables, top, base, out_path):
     """
-    All wells side by side on measured depth: GR, and INPEFA with the Li et
-    al. (2023) characteristics -- long-term trends shaded, long-term
-    inflection points thick, medium-term ones thin.
+    All wells side by side on measured depth: GR; the Emery & Myers GR
+    motifs (one column per scale in MOTIF_SCALES, medium-term left); and
+    INPEFA with the Li et al. (2023) characteristics -- long-term trends
+    shaded, long-term inflection points thick, medium-term ones thin.
     """
     wells = list(tables)
     ratios = []
     for i in range(len(wells)):
-        ratios += [1.0, 1.0] + ([0.35] if i < len(wells) - 1 else [])
-    fig = plt.figure(figsize=(max(11.0, 2.5 * len(wells)), 13))
+        ratios += [1.0, 0.3, 1.0] + ([0.35] if i < len(wells) - 1 else [])
+    fig = plt.figure(figsize=(max(11.0, 2.8 * len(wells)), 13))
     gs = gridspec.GridSpec(1, len(ratios), width_ratios=ratios, wspace=0.08,
-                           left=0.04, right=0.995, top=0.92, bottom=0.07)
+                           left=0.04, right=0.995, top=0.92, bottom=0.13)
     ax0 = None
     for i, well in enumerate(wells):
         t = tables[well]
         depth = t["DEPTH"].to_numpy()
-        ax_gr = fig.add_subplot(gs[3 * i], sharey=ax0)
+        ax_gr = fig.add_subplot(gs[4 * i], sharey=ax0)
         ax0 = ax0 or ax_gr
-        ax_in = fig.add_subplot(gs[3 * i + 1], sharey=ax0)
+        ax_mo = fig.add_subplot(gs[4 * i + 1], sharey=ax0)
+        ax_in = fig.add_subplot(gs[4 * i + 2], sharey=ax0)
 
         ax_gr.plot(t["GR"], depth, color="green", lw=0.3)
         ax_gr.set_xlim(0, 200)
@@ -55,11 +61,25 @@ def plot_wells(tables, top, base, out_path):
                 if ch in (POS_INFL, NEG_INFL):
                     ax_in.axhline(d, color=COLORS[ch], lw=lw, alpha=alpha, zorder=1)
         ax_in.set_xlim(-1.05, 1.05)
+        ax_in.set_xticks([-0.5, 0.5])
+
+        n = len(MOTIF_SCALES)
+        for k, scale in enumerate(MOTIF_SCALES):
+            for s, e, m in _runs(t[f"{scale}_motif"].to_numpy()):
+                if m in MOTIF_COLORS:
+                    ax_mo.axhspan(depth[s], depth[e], xmin=k / n, xmax=(k + 1) / n,
+                                  color=MOTIF_COLORS[m], lw=0)
+        ax_mo.set_xlim(0, n)
+        ax_mo.set_xticks(np.arange(n) + 0.5)
+        ax_mo.set_xticklabels([sc.split("_")[0][0].upper() for sc in MOTIF_SCALES])
+        ax_mo.axvline(1, color="white", lw=0.8)
 
         ax_gr.set_xlabel("GR (API)", fontsize=8)
         ax_in.set_xlabel("INPEFA", fontsize=8)
-        for ax in (ax_gr, ax_in):
-            ax.grid(alpha=0.3)
+        ax_mo.set_xlabel("motif", fontsize=8)
+        for ax in (ax_gr, ax_mo, ax_in):
+            if ax is not ax_mo:
+                ax.grid(alpha=0.3)
             ax.tick_params(labelsize=7)
             if ax is not ax0:
                 plt.setp(ax.get_yticklabels(), visible=False)
@@ -71,10 +91,16 @@ def plot_wells(tables, top, base, out_path):
     order = (POS_TREND, NEG_INFL, NEG_TREND, POS_INFL)
     handles = [plt.Rectangle((0, 0), 1, 1, color=COLORS[c]) if "trend" in c
                else plt.Line2D([], [], color=COLORS[c], lw=2) for c in order]
-    fig.legend(handles, [meaning(c) for c in order], loc="lower center", ncol=4, fontsize=10)
-    fig.suptitle(f"GR and INPEFA, {top:g}-{base:g} ft MD -- characteristics after Li et al. "
-                 "2023, Table 2 (shading: long-term trends; thick lines: long-term, thin: "
-                 "medium-term inflection points)", fontsize=12)
+    fig.legend(handles, [meaning(c) for c in order], loc="lower center", ncol=4, fontsize=10,
+               bbox_to_anchor=(0.5, 0.055))
+    fig.legend([plt.Rectangle((0, 0), 1, 1, color=c) for c in MOTIF_COLORS.values()],
+               list(MOTIF_COLORS) + [], loc="lower center", ncol=len(MOTIF_COLORS), fontsize=10,
+               title="GR motif (Emery & Myers 1996; M = medium-term, S = short-term "
+                     "INPEFA intervals; blank = none)", title_fontsize=10,
+               bbox_to_anchor=(0.5, 0.0))
+    fig.suptitle(f"GR, GR motifs and INPEFA, {top:g}-{base:g} ft MD -- INPEFA characteristics "
+                 "after Li et al. 2023, Table 2 (shading: long-term trends; thick lines: "
+                 "long-term, thin: medium-term inflection points)", fontsize=12)
     fig.savefig(out_path, dpi=140)
     plt.close(fig)
 
